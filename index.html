@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contest Gang</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f6fb;--fg:#172033;--line:#c9d3e5;--hi:#2457d6}
+@media(prefers-color-scheme:dark){:root{--bg:#141b2b;--fg:#e8eefc;--line:#34415f;--hi:#8fb0ff}}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:auto;padding:1rem}
+h1{margin:0}h2{margin-top:2rem;color:var(--hi)}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:.5rem;border-bottom:1px solid var(--line)}
+select,button{font:inherit;padding:.4rem;max-width:100%}
+</style></head><body>
+<h1>Contest Gang</h1><p id="updated">Loading…</p>
+<h2>Problems solved</h2><input type="date" id="date"><div class="scroll" id="daily"></div>
+<p><button id="copy">Copy summary for WhatsApp</button></p>
+<h2>Contest leaderboard</h2><select id="contest"></select><div class="scroll" id="board"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const table=(head,rows)=>'<table><tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr>'+rows.map(r=>'<tr>'+r.map(c=>`<td>${esc(c)}</td>`).join('')+'</tr>').join('')+'</table>';
+fetch('data.json?'+Date.now()).then(r=>r.json()).then(d=>{
+  $('updated').textContent='Updated '+d.updated+(d.friends.some(f=>f.errors.length)?'. Some fetches failed: '+d.friends.filter(f=>f.errors.length).map(f=>f.name+' ('+f.errors.join(', ')+')').join(', '):'');
+  let rows=[];
+  const daily=()=>{
+    rows=d.friends.map(f=>{const k=Object.keys(f.solved).filter(k=>f.solved[k]===$('date').value);
+      const cf=k.filter(x=>x.startsWith('cf:')).length;return[f.name,cf,k.length-cf,k.length]}).sort((a,b)=>b[3]-a[3]);
+    $('daily').innerHTML=table(['Name','Codeforces','LeetCode','Total'],rows);
+  };
+  $('date').value=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+  $('date').onchange=daily;daily();
+  $('copy').onclick=()=>navigator.clipboard.writeText('Solved on '+$('date').value+'\n'+rows.map((r,i)=>`${i+1}. ${r[0]}: ${r[3]}`).join('\n')).then(()=>$('copy').textContent='Copied');
+  const all={};d.friends.forEach(f=>Object.assign(all,f.contests));
+  const ids=Object.keys(all).sort((a,b)=>all[b].date.localeCompare(all[a].date)).slice(0,60);
+  const site={cf:'Codeforces',lc:'LeetCode',cc:'CodeChef'};
+  $('contest').innerHTML=ids.map(i=>`<option value="${esc(i)}">${esc(all[i].date+' '+site[i.slice(0,2)]+': '+all[i].name)}</option>`).join('');
+  const board=()=>{
+    const id=$('contest').value;
+    const r=d.friends.filter(f=>f.contests[id]).sort((a,b)=>a.contests[id].rank-b.contests[id].rank)
+      .map((f,i)=>[i+1,f.name,f.contests[id].rank,f.contests[id].rating]);
+    $('board').innerHTML=r.length?table(['#','Name','Global rank','Rating'],r):'<p>No contests yet.</p>';
+  };
+  $('contest').onchange=board;board();
+}).catch(()=>$('updated').textContent='No data yet. Run the “Update” workflow on GitHub, then reload.');
+</script></body></html>
