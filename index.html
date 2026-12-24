@@ -86,5 +86,5 @@ const route=()=>{const [v,id]=location.hash.slice(1).split('/');chrome();(views[
 async function load(){const [m,s]=await Promise.all([api('members?select=*'),api('stats?select=*')]);
   people=m.map(x=>({...x,d:s.find(y=>y.member_id===x.id)?.data||{solved:{},total:{},contests:{}}}))}
 window.onhashchange=route;
-load().then(route).catch(e=>app.textContent='Could not load: '+e.message);
+load().then(()=>{route();refresh()}).catch(e=>app.textContent='Could not load: '+e.message);
 </script></body></html>
