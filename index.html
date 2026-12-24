@@ -14,7 +14,8 @@ input,select{display:block;box-sizing:border-box;width:100%;padding:.6rem;margin
 .pick{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0 1rem}.pick button{padding:.2rem;border-radius:50%;border:3px solid transparent}.pick .on{border-color:#ffd166}
 </style></head><body>
 <h1>Contest Gang</h1>
-<nav><a href="#week">Weekly goals</a><a href="#all">Overall</a><a href="#contest">Contests</a><a href="#join">Join</a></nav>
+<nav id="nav"></nav>
+<div id="mine"></div>
 <main id="app">Loading…</main>
 <script>
 // PASTE YOUR TWO SUPABASE VALUES HERE
@@ -32,6 +33,9 @@ const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
 const d0=new Date(today);d0.setUTCDate(d0.getUTCDate()-(d0.getUTCDay()+6)%7);
 const monday=d0.toISOString().slice(0,10);
 let people=[];
+let me=null;try{me=JSON.parse(localStorage.getItem('cg'))}catch(e){}
+const setMe=v=>{me=v;try{v?localStorage.setItem('cg',JSON.stringify(v)):localStorage.removeItem('cg')}catch(e){}};
+const solvedToday=p=>Object.values(p.d.solved).filter(x=>x===today).length;
 const weekly=p=>Object.values(p.d.solved).filter(x=>x>=monday).length;
 const total=p=>Object.values(p.d.total).reduce((a,b)=>a+b,0);
 const bar=p=>`<div class="bar"><i style="width:${Math.min(100,weekly(p)/p.goal*100)}%"></i></div><small>${weekly(p)} of ${p.goal} this week</small>`;
@@ -39,7 +43,7 @@ const card=(p,i,right,extra='')=>`<a class="card" href="#u/${p.id}"><b>${i+1}</b
 const sorted=f=>[...people].sort((a,b)=>f(b)-f(a));
 
 const views={
-week(){app.innerHTML='<h2>This week</h2>'+sorted(weekly).map((p,i)=>card(p,i,weekly(p),bar(p))).join('')},
+today(){app.innerHTML="<h2>Solved today</h2>"+sorted(solvedToday).map((p,i)=>card(p,i,solvedToday(p))).join('')},
 all(){const s=sorted(total),podium=[1,0,2].filter(i=>s[i]);
   app.innerHTML='<h2>Overall problems solved</h2><div class="podium">'+podium.map(i=>`<a href="#u/${s[i].id}" style="padding-bottom:${[3,2,1][i]}rem">${avatar(s[i].avatar,64)}<br>#${i+1} ${esc(s[i].name)}<br><b>${total(s[i])}</b></a>`).join('')+'</div>'+s.slice(3).map((p,i)=>card(p,i+3,total(p))).join('')},
 contest(){const all={};people.forEach(p=>Object.assign(all,p.d.contests));
@@ -49,22 +53,35 @@ contest(){const all={};people.forEach(p=>Object.assign(all,p.d.contests));
   const show=()=>{const id=c.value;b.innerHTML=people.filter(p=>p.d.contests[id]).sort((x,y)=>x.d.contests[id].rank-y.d.contests[id].rank)
     .map((p,i)=>card(p,i,'#'+p.d.contests[id].rank,`<br><small>Rating ${p.d.contests[id].rating}</small>`)).join('')};
   const c=document.getElementById('c'),b=document.getElementById('b');c.onchange=show;show()},
-u(id){const p=people.find(x=>x.id===id);if(!p)return views.week();
+u(id){const p=people.find(x=>x.id===id);if(!p)return views.today();
   const links=[['LeetCode',p.leetcode,'https://leetcode.com/u/','lc'],['Codeforces',p.codeforces,'https://codeforces.com/profile/','cf'],['CodeChef',p.codechef,'https://www.codechef.com/users/','cc']];
   app.innerHTML=`<p>${avatar(p.avatar,96)}</p><h2>${esc(p.name)}</h2>${bar(p)}<p>Total solved: <b>${total(p)}</b>. Today: <b>${Object.values(p.d.solved).filter(x=>x===today).length}</b></p>`
    +links.filter(l=>l[1]).map(l=>`<a class="card" target="_blank" rel="noopener" href="${l[2]+encodeURIComponent(l[1])}"><span>${l[0]}: ${esc(l[1])} ↗</span><b>${p.d.total[l[3]]??'–'}</b></a>`).join('')
-   +((p.d.errors||[]).length?`<p>Last fetch failed for: ${p.d.errors.join(', ')}</p>`:'')+`<p><a href="#join/${p.id}"><button>Edit profile and goal</button></a></p>`},
-join(id){const p=people.find(x=>x.id===id)||{name:'',codeforces:'',leetcode:'',codechef:'',avatar:0,goal:20};let av=p.avatar;
+   +((p.d.errors||[]).length?`<p>Last fetch failed for: ${p.d.errors.join(', ')}</p>`:'')+(me&&me.id===p.id?'<p><a href="#edit"><button>Edit profile and goal</button></a> <button id="out">Log out</button></p>':'');
+  const out=document.getElementById('out');if(out)out.onclick=()=>{setMe(null);location.hash='';route()}},
+join(){let signing=true;
+  const draw=()=>{app.innerHTML=`<h2>${signing?'Create your account':'Log in'}</h2><form id="f"><label>Username<input name="name" required maxlength="30"></label><label>Password<input name="pass" type="password" required minlength="6"></label>${signing?'<label>Group passcode<input name="group" type="password" required></label>':''}<button>${signing?'Join':'Log in'}</button> <button type="button" id="sw">${signing?'I have an account':'I am new'}</button><p id="msg"></p></form>`;
+    document.getElementById('sw').onclick=()=>{signing=!signing;draw()};
+    const f=document.getElementById('f');
+    f.onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f));
+      try{setMe(await api(signing?'rpc/signup':'rpc/login',signing?{p_group:v.group,p_name:v.name,p_pass:v.pass}:{p_name:v.name,p_pass:v.pass}));
+        await load();location.hash=signing?'edit':'today'}
+      catch(err){document.getElementById('msg').textContent=err.message}}};
+  draw()},
+edit(){const p=me&&people.find(x=>x.id===me.id);if(!p)return views.join();let av=p.avatar;
   const field=(k,label,type='text')=>`<label>${label}<input name="${k}" type="${type}" value="${esc(p[k]??'')}"></label>`;
-  app.innerHTML=`<h2>${p.id?'Edit profile':'Join the gang'}</h2><form id="f">${field('name','Name')}${field('leetcode','LeetCode username')}${field('codeforces','Codeforces handle')}${field('codechef','CodeChef username')}${field('goal','Weekly goal (questions)','number')}<div>Pick your avatar</div><div class="pick">${colors.map((_,i)=>`<button type="button" data-a="${i}" class="${i===av?'on':''}">${avatar(i)}</button>`).join('')}</div>${field('pass','Group passcode','password')}<button>Save</button><p id="msg"></p></form>`;
+  app.innerHTML=`<h2>Edit profile</h2><form id="f">${field('leetcode','LeetCode username')}${field('codeforces','Codeforces handle')}${field('codechef','CodeChef username')}${field('goal','Weekly goal (questions)','number')}<div>Pick your avatar</div><div class="pick">${colors.map((_,i)=>`<button type="button" data-a="${i}" class="${i===av?'on':''}">${avatar(i)}</button>`).join('')}</div><button>Save</button><p id="msg"></p></form>`;
   const f=document.getElementById('f');
   f.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{av=+b.dataset.a;f.querySelectorAll('[data-a]').forEach(x=>x.classList.toggle('on',x===b))});
   f.onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f)),msg=document.getElementById('msg');
-    try{await api('rpc/save_member',{p_pass:v.pass,p_id:p.id||null,p_name:v.name.trim(),p_cf:v.codeforces.trim(),p_lc:v.leetcode.trim(),p_cc:v.codechef.trim(),p_avatar:av,p_goal:+v.goal||20});
-      await load();msg.textContent='Saved. New usernames get their numbers after the next update.'}
+    try{await api('rpc/update_profile',{p_token:me.token,p_cf:v.codeforces.trim(),p_lc:v.leetcode.trim(),p_cc:v.codechef.trim(),p_avatar:av,p_goal:+v.goal||20});
+      await load();chrome();msg.textContent='Saved. New usernames get their numbers after the next update.'}
     catch(err){msg.textContent='Could not save: '+err.message}}}
 };
-const route=()=>{const [v,id]=location.hash.slice(1).split('/');(views[v]||views.week)(id)};
+const chrome=()=>{const p=me&&people.find(x=>x.id===me.id);
+  document.getElementById('nav').innerHTML='<a href="#today">Today</a><a href="#all">Overall</a><a href="#contest">Contests</a>'+(p?`<a href="#u/${p.id}">My profile</a>`:'<a href="#join">Join / Log in</a>');
+  document.getElementById('mine').innerHTML=p?`<a class="card" href="#u/${p.id}">${avatar(p.avatar)}<span class="grow">Your weekly goal${bar(p)}</span></a>`:''};
+const route=()=>{const [v,id]=location.hash.slice(1).split('/');chrome();(views[v]||views.today)(id)};
 async function load(){const [m,s]=await Promise.all([api('members?select=*'),api('stats?select=*')]);
   people=m.map(x=>({...x,d:s.find(y=>y.member_id===x.id)?.data||{solved:{},total:{},contests:{}}}))}
 window.onhashchange=route;
