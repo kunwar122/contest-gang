@@ -34,7 +34,8 @@ const d0=new Date(today);d0.setUTCDate(d0.getUTCDate()-(d0.getUTCDay()+6)%7);
 const monday=d0.toISOString().slice(0,10);
 let people=[];
 let me=null;try{me=JSON.parse(localStorage.getItem('cg'))}catch(e){}
-const setMe=v=>{me=v;try{v?localStorage.setItem('cg',JSON.stringify(v)):localStorage.removeItem('cg')}catch(e){}};
+const refresh=()=>me&&api('rpc/request_update',{p_token:me.token}).catch(()=>{});
+const setMe=v=>{me=v;try{v?localStorage.setItem('cg',JSON.stringify(v)):localStorage.removeItem('cg')}catch(e){}refresh()};
 const solvedToday=p=>Object.values(p.d.solved).filter(x=>x===today).length;
 const weekly=p=>Object.values(p.d.solved).filter(x=>x>=monday).length;
 const total=p=>Object.values(p.d.total).reduce((a,b)=>a+b,0);
