@@ -1,44 +1,72 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Contest Gang</title>
 <style>
-:root{color-scheme:light dark;--bg:#f3f6fb;--fg:#172033;--line:#c9d3e5;--hi:#2457d6}
-@media(prefers-color-scheme:dark){:root{--bg:#141b2b;--fg:#e8eefc;--line:#34415f;--hi:#8fb0ff}}
-body{background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:auto;padding:1rem}
-h1{margin:0}h2{margin-top:2rem;color:var(--hi)}
-.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}
-th,td{text-align:left;padding:.5rem;border-bottom:1px solid var(--line)}
-select,button{font:inherit;padding:.4rem;max-width:100%}
+body{margin:auto;max-width:52rem;padding:1rem;background:#12132b;color:#f1efff;font:16px/1.5 system-ui,sans-serif}
+a{color:inherit;text-decoration:none}h1{color:#ffd166;margin:0}
+nav{display:flex;gap:.5rem;flex-wrap:wrap;margin:1rem 0}
+nav a,button{background:#2b2d5c;border:0;border-radius:2rem;padding:.4rem 1rem;color:inherit;font:inherit;cursor:pointer}
+.card{display:flex;align-items:center;gap:.8rem;background:#1e2047;border-radius:1rem;padding:.7rem 1rem;margin:.5rem 0}
+.card b:last-child{margin-left:auto;font-size:1.3rem}.grow{flex:1}
+.podium{display:flex;align-items:flex-end;gap:.5rem;text-align:center}
+.podium a{flex:1;background:#2b2d5c;border-radius:1rem 1rem 0 0;padding:.8rem;overflow-wrap:anywhere}
+.bar{height:.6rem;background:#373a70;border-radius:1rem;overflow:hidden}.bar i{display:block;height:100%;background:#4ee0a5}
+input,select{display:block;box-sizing:border-box;width:100%;padding:.6rem;margin:.3rem 0 .8rem;border-radius:.6rem;border:1px solid #555a99;background:#1e2047;color:inherit;font:inherit}
+.pick{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0 1rem}.pick button{padding:.2rem;border-radius:50%;border:3px solid transparent}.pick .on{border-color:#ffd166}
 </style></head><body>
-<h1>Contest Gang</h1><p id="updated">Loading…</p>
-<h2>Problems solved</h2><input type="date" id="date"><div class="scroll" id="daily"></div>
-<p><button id="copy">Copy summary for WhatsApp</button></p>
-<h2>Contest leaderboard</h2><select id="contest"></select><div class="scroll" id="board"></div>
+<h1>Contest Gang</h1>
+<nav><a href="#week">Weekly goals</a><a href="#all">Overall</a><a href="#contest">Contests</a><a href="#join">Join</a></nav>
+<main id="app">Loading…</main>
 <script>
-const $=id=>document.getElementById(id);
+// PASTE YOUR TWO SUPABASE VALUES HERE
+const URL_='https://dlenhbfcunzyqznyekvq.supabase.co', KEY='sb_publishable__nVPQ93OAtX9-b83zUJ8rw_9niQmDA7';
+
+const app=document.getElementById('app');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const table=(head,rows)=>'<table><tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr>'+rows.map(r=>'<tr>'+r.map(c=>`<td>${esc(c)}</td>`).join('')+'</tr>').join('')+'</table>';
-fetch('data.json?'+Date.now()).then(r=>r.json()).then(d=>{
-  $('updated').textContent='Updated '+d.updated+(d.friends.some(f=>f.errors.length)?'. Some fetches failed: '+d.friends.filter(f=>f.errors.length).map(f=>f.name+' ('+f.errors.join(', ')+')').join(', '):'');
-  let rows=[];
-  const daily=()=>{
-    rows=d.friends.map(f=>{const k=Object.keys(f.solved).filter(k=>f.solved[k]===$('date').value);
-      const cf=k.filter(x=>x.startsWith('cf:')).length;return[f.name,cf,k.length-cf,k.length]}).sort((a,b)=>b[3]-a[3]);
-    $('daily').innerHTML=table(['Name','Codeforces','LeetCode','Total'],rows);
-  };
-  $('date').value=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
-  $('date').onchange=daily;daily();
-  $('copy').onclick=()=>navigator.clipboard.writeText('Solved on '+$('date').value+'\n'+rows.map((r,i)=>`${i+1}. ${r[0]}: ${r[3]}`).join('\n')).then(()=>$('copy').textContent='Copied');
-  const all={};d.friends.forEach(f=>Object.assign(all,f.contests));
-  const ids=Object.keys(all).sort((a,b)=>all[b].date.localeCompare(all[a].date)).slice(0,60);
-  const site={cf:'Codeforces',lc:'LeetCode',cc:'CodeChef'};
-  $('contest').innerHTML=ids.map(i=>`<option value="${esc(i)}">${esc(all[i].date+' '+site[i.slice(0,2)]+': '+all[i].name)}</option>`).join('');
-  const board=()=>{
-    const id=$('contest').value;
-    const r=d.friends.filter(f=>f.contests[id]).sort((a,b)=>a.contests[id].rank-b.contests[id].rank)
-      .map((f,i)=>[i+1,f.name,f.contests[id].rank,f.contests[id].rating]);
-    $('board').innerHTML=r.length?table(['#','Name','Global rank','Rating'],r):'<p>No contests yet.</p>';
-  };
-  $('contest').onchange=board;board();
-}).catch(()=>$('updated').textContent='No data yet. Run the “Update” workflow on GitHub, then reload.');
+const api=async(p,body)=>{const r=await fetch(URL_+'/rest/v1/'+p,{method:body?'POST':'GET',headers:{apikey:KEY,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+  const t=await r.text();const j=t?JSON.parse(t):null;if(!r.ok)throw Error(j.message);return j};
+const colors=['#ff6b6b','#ffd166','#4ee0a5','#5bc0ff','#c792ff','#ff9f5b','#ff7ac6','#b8e05b'];
+const avatar=(n,s=48)=>`<svg width="${s}" height="${s}" viewBox="0 0 60 60" role="img" aria-label="avatar ${n+1}" style="flex:none;fill:${colors[n%8]}">
+${n%2?'<path d="M8 28L12 3l18 14zM52 28L48 3 30 17z"/>':'<circle cx="14" cy="14" r="10"/><circle cx="46" cy="14" r="10"/>'}<circle cx="30" cy="33" r="25"/>
+<g style="fill:#12132b"><circle cx="21" cy="29" r="${n%4<2?4:2.5}"/><circle cx="39" cy="29" r="4"/><path d="${n<4?'M20 41q10 12 20 0z':'M22 42q8 6 16 0v3q-8 7-16 0z'}"/></g></svg>`;
+const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+const d0=new Date(today);d0.setUTCDate(d0.getUTCDate()-(d0.getUTCDay()+6)%7);
+const monday=d0.toISOString().slice(0,10);
+let people=[];
+const weekly=p=>Object.values(p.d.solved).filter(x=>x>=monday).length;
+const total=p=>Object.values(p.d.total).reduce((a,b)=>a+b,0);
+const bar=p=>`<div class="bar"><i style="width:${Math.min(100,weekly(p)/p.goal*100)}%"></i></div><small>${weekly(p)} of ${p.goal} this week</small>`;
+const card=(p,i,right,extra='')=>`<a class="card" href="#u/${p.id}"><b>${i+1}</b>${avatar(p.avatar)}<span class="grow">${esc(p.name)}${extra}</span><b>${right}</b></a>`;
+const sorted=f=>[...people].sort((a,b)=>f(b)-f(a));
+
+const views={
+week(){app.innerHTML='<h2>This week</h2>'+sorted(weekly).map((p,i)=>card(p,i,weekly(p),bar(p))).join('')},
+all(){const s=sorted(total),podium=[1,0,2].filter(i=>s[i]);
+  app.innerHTML='<h2>Overall problems solved</h2><div class="podium">'+podium.map(i=>`<a href="#u/${s[i].id}" style="padding-bottom:${[3,2,1][i]}rem">${avatar(s[i].avatar,64)}<br>#${i+1} ${esc(s[i].name)}<br><b>${total(s[i])}</b></a>`).join('')+'</div>'+s.slice(3).map((p,i)=>card(p,i+3,total(p))).join('')},
+contest(){const all={};people.forEach(p=>Object.assign(all,p.d.contests));
+  const ids=Object.keys(all).sort((a,b)=>all[b].date.localeCompare(all[a].date)).slice(0,60),site={cf:'Codeforces',lc:'LeetCode',cc:'CodeChef'};
+  if(!ids.length){app.textContent='No contests yet.';return}
+  app.innerHTML='<h2>Contest leaderboard</h2><select id="c">'+ids.map(i=>`<option value="${esc(i)}">${esc(all[i].date+' '+site[i.slice(0,2)]+': '+all[i].name)}</option>`).join('')+'</select><div id="b"></div>';
+  const show=()=>{const id=c.value;b.innerHTML=people.filter(p=>p.d.contests[id]).sort((x,y)=>x.d.contests[id].rank-y.d.contests[id].rank)
+    .map((p,i)=>card(p,i,'#'+p.d.contests[id].rank,`<br><small>Rating ${p.d.contests[id].rating}</small>`)).join('')};
+  const c=document.getElementById('c'),b=document.getElementById('b');c.onchange=show;show()},
+u(id){const p=people.find(x=>x.id===id);if(!p)return views.week();
+  const links=[['LeetCode',p.leetcode,'https://leetcode.com/u/','lc'],['Codeforces',p.codeforces,'https://codeforces.com/profile/','cf'],['CodeChef',p.codechef,'https://www.codechef.com/users/','cc']];
+  app.innerHTML=`<p>${avatar(p.avatar,96)}</p><h2>${esc(p.name)}</h2>${bar(p)}<p>Total solved: <b>${total(p)}</b>. Today: <b>${Object.values(p.d.solved).filter(x=>x===today).length}</b></p>`
+   +links.filter(l=>l[1]).map(l=>`<a class="card" target="_blank" rel="noopener" href="${l[2]+encodeURIComponent(l[1])}"><span>${l[0]}: ${esc(l[1])} ↗</span><b>${p.d.total[l[3]]??'–'}</b></a>`).join('')
+   +((p.d.errors||[]).length?`<p>Last fetch failed for: ${p.d.errors.join(', ')}</p>`:'')+`<p><a href="#join/${p.id}"><button>Edit profile and goal</button></a></p>`},
+join(id){const p=people.find(x=>x.id===id)||{name:'',codeforces:'',leetcode:'',codechef:'',avatar:0,goal:20};let av=p.avatar;
+  const field=(k,label,type='text')=>`<label>${label}<input name="${k}" type="${type}" value="${esc(p[k]??'')}"></label>`;
+  app.innerHTML=`<h2>${p.id?'Edit profile':'Join the gang'}</h2><form id="f">${field('name','Name')}${field('leetcode','LeetCode username')}${field('codeforces','Codeforces handle')}${field('codechef','CodeChef username')}${field('goal','Weekly goal (questions)','number')}<div>Pick your avatar</div><div class="pick">${colors.map((_,i)=>`<button type="button" data-a="${i}" class="${i===av?'on':''}">${avatar(i)}</button>`).join('')}</div>${field('pass','Group passcode','password')}<button>Save</button><p id="msg"></p></form>`;
+  const f=document.getElementById('f');
+  f.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{av=+b.dataset.a;f.querySelectorAll('[data-a]').forEach(x=>x.classList.toggle('on',x===b))});
+  f.onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f)),msg=document.getElementById('msg');
+    try{await api('rpc/save_member',{p_pass:v.pass,p_id:p.id||null,p_name:v.name.trim(),p_cf:v.codeforces.trim(),p_lc:v.leetcode.trim(),p_cc:v.codechef.trim(),p_avatar:av,p_goal:+v.goal||20});
+      await load();msg.textContent='Saved. New usernames get their numbers after the next update.'}
+    catch(err){msg.textContent='Could not save: '+err.message}}}
+};
+const route=()=>{const [v,id]=location.hash.slice(1).split('/');(views[v]||views.week)(id)};
+async function load(){const [m,s]=await Promise.all([api('members?select=*'),api('stats?select=*')]);
+  people=m.map(x=>({...x,d:s.find(y=>y.member_id===x.id)?.data||{solved:{},total:{},contests:{}}}))}
+window.onhashchange=route;
+load().then(route).catch(e=>app.textContent='Could not load: '+e.message);
 </script></body></html>
