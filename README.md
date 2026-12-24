@@ -2,7 +2,7 @@
 
 Our group's coding tracker for Codeforces, LeetCode and CodeChef.
 
-**Website:** https://YOUR-USERNAME.github.io/contest-gang/
+**Website:** https://kunwar122.github.io/contest-gang/
 
 ## What it shows
 - **Problems solved:** pick a date to see everyone's Codeforces and LeetCode count.
