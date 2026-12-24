@@ -76,7 +76,7 @@ edit(){const p=me&&people.find(x=>x.id===me.id);if(!p)return views.join();let av
   f.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{av=+b.dataset.a;f.querySelectorAll('[data-a]').forEach(x=>x.classList.toggle('on',x===b))});
   f.onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f)),msg=document.getElementById('msg');
     try{await api('rpc/update_profile',{p_token:me.token,p_cf:v.codeforces.trim(),p_lc:v.leetcode.trim(),p_cc:v.codechef.trim(),p_avatar:av,p_goal:+v.goal||20});
-      await load();chrome();msg.textContent='Saved. New usernames get their numbers after the next update.'}
+      refresh();await load();chrome();msg.textContent='Saved. New usernames get their numbers after the next update.'}
     catch(err){msg.textContent='Could not save: '+err.message}}}
 };
 const chrome=()=>{const p=me&&people.find(x=>x.id===me.id);
